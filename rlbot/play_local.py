@@ -66,10 +66,22 @@ class LocalGame:
         self.names[self.me] = "You"
         self.names[self.bot] = args.agent
         self.agent = AGENTS[args.agent](id=args.agent)
-        self.env = GeneralsEnv(grid_dims=tuple(args.grid), truncation=args.truncation, pool_size=4)
+
+        if getattr(self.agent, "stateful", False):
+            # Learned agent: use the environment settings it was trained on.
+            from generals.train.train_qlearning_2 import Config
+            env_kwargs = Config().env_kwargs
+            g = env_kwargs["max_grid_size"]
+            self.args.grid = (g, g)               # keep drawing and move bounds in sync
+            self.env = GeneralsEnv(**{**env_kwargs, "pool_size": 4})
+            # keeps fog memory between turns, so it must NOT be wrapped in jax.jit
+            self._act = lambda s, k: self.agent.act(get_observation(s, self.bot), k)
+        else:
+            self.env = GeneralsEnv(grid_dims=tuple(args.grid), truncation=args.truncation, pool_size=4)
+            self._act = jax.jit(lambda s, k: self.agent.act(get_observation(s, self.bot), k))
+
         self.pool, _ = self.env.reset(jr.PRNGKey(0))
         self._step = jax.jit(self.env.step)
-        self._act = jax.jit(lambda s, k: self.agent.act(get_observation(s, self.bot), k))
         self._mask = jax.jit(lambda s: (lambda o: compute_valid_move_mask(o.armies, o.owned_cells, o.mountains))(
             get_observation(s, self.me)))
         self.seed = args.seed
@@ -90,6 +102,8 @@ class LocalGame:
         print(f"New game, map seed {self.seed}...", flush=True)  # first game also jit-compiles (a few s)
         self._act(self.state, self.key).block_until_ready()
         self._mask(self.state).block_until_ready()
+        if hasattr(self.agent, "reset"):
+            self.agent.reset()          # clear the warm-up call and the previous game's memory
         print("Ready.", flush=True)
 
     def save_replay(self):
