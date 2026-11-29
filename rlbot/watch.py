@@ -15,15 +15,15 @@ from generals import GeneralsEnv, get_observation
 from generals.core import game as game_module
 from generals.gui import ReplayGUI
 from generals.gui.properties import GuiMode
-from rlbot.agents import AGENTS
+from rlbot.agents import make_agent
 
 
 def main():
     """Parse args, simulate one game headless, then open it in the replay viewer."""
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("agent0", choices=list(AGENTS))
-    p.add_argument("agent1", choices=list(AGENTS))
+    p.add_argument("agent0", help="agent name (see rlbot.agents)")
+    p.add_argument("agent1", help="agent name (see rlbot.agents)")
     p.add_argument("--seed", type=int, default=0, help="map seed")
     p.add_argument("--grid", type=int, nargs=2, default=(10, 10))
     p.add_argument("--truncation", type=int, default=500)
@@ -31,7 +31,7 @@ def main():
     args = p.parse_args()
 
     names = [args.agent0, args.agent1]
-    agents = [AGENTS[n](id=n) for n in names]
+    agents = [make_agent(n) for n in names]
     env = GeneralsEnv(grid_dims=tuple(args.grid), truncation=args.truncation, pool_size=8)
     pool, _ = env.reset(jr.PRNGKey(0))
     state = env.init_state(jr.PRNGKey(args.seed))

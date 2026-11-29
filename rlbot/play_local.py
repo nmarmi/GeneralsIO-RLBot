@@ -43,7 +43,7 @@ from generals.core.game import GameState, get_info
 from generals.core.rendering import JaxGameAdapter
 from generals.gui.properties import GuiMode, Properties
 from generals.gui.rendering import Renderer
-from rlbot.agents import AGENTS
+from rlbot.agents import make_agent
 
 DIRS = [(-1, 0), (1, 0), (0, -1), (0, 1)]  # U D L R, the simulator's direction order
 KEY_DIR = {pygame.K_UP: 0, pygame.K_w: 0, pygame.K_DOWN: 1, pygame.K_s: 1,
@@ -65,7 +65,7 @@ class LocalGame:
         self.names = ["", ""]
         self.names[self.me] = "You"
         self.names[self.bot] = args.agent
-        self.agent = AGENTS[args.agent](id=args.agent)
+        self.agent = make_agent(args.agent)
         self.env = GeneralsEnv(grid_dims=tuple(args.grid), truncation=args.truncation, pool_size=4)
         self.pool, _ = self.env.reset(jr.PRNGKey(0))
         self._step = jax.jit(self.env.step)
@@ -296,7 +296,7 @@ class LocalGame:
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("agent", choices=list(AGENTS))
+    p.add_argument("agent", help="agent name (see rlbot.agents)")
     p.add_argument("--grid", type=int, nargs=2, default=(15, 15))
     p.add_argument("--seed", type=int, default=0, help="map seed (R advances it)")
     p.add_argument("--truncation", type=int, default=1000, help="turn limit (draw)")

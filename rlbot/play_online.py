@@ -37,7 +37,7 @@ from socketio.exceptions import TimeoutError as SioTimeout
 
 from generals.core.observation import Observation
 from generals.remote.generalsio_client import DIRECTIONS, GeneralsIOClient
-from rlbot.agents import AGENTS
+from rlbot.agents import make_agent
 
 ID_FILE = Path(__file__).resolve().parent.parent / ".generals_bot_id"
 
@@ -156,7 +156,7 @@ class BotClient(GeneralsIOClient):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("agent", choices=list(AGENTS))
+    p.add_argument("agent", help="agent name (see rlbot.agents)")
     p.add_argument("lobby", help="lobby id or invite link")
     p.add_argument("--user-id", help="secret bot id (default: saved in .generals_bot_id)")
     p.add_argument("--name", help='register a display name, e.g. "[Bot] csc352" (once per user id)')
@@ -165,7 +165,7 @@ def main():
     args = p.parse_args()
 
     lobby = parse_lobby(args.lobby)
-    client = BotClient(AGENTS[args.agent](id=args.agent), load_user_id(args.user_id), seed=args.seed)
+    client = BotClient(make_agent(args.agent), load_user_id(args.user_id), seed=args.seed)
     try:
         if args.name:
             client.register_agent(args.name)
