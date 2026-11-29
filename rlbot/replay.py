@@ -10,6 +10,9 @@ Click a name in the scoreboard to toggle that player's view.
 File format (.npz): `state_<field>` arrays stacked over time for each GameState field
 (T+1 states), `actions` (T, 2, 5) indexed by player, plus `names`, `human_seat`, `agent`,
 `seed`, `grid`, `result`. Use `load_replay` to get the states back as GameState objects.
+Replays recorded during training (runs/<name>/replays/, see `replay_every` in Config) also
+store `iter`, `steps`, `opponent`, `winner`, `length`; there `human_seat` = 0 is the learner,
+so `--fog` shows what the learner saw. runs/<name>/replays/index.jsonl lists them all.
 """
 from __future__ import annotations
 
@@ -24,12 +27,25 @@ from generals.gui import ReplayGUI
 from generals.gui.properties import GuiMode
 
 
+def save_replay(path: str | Path, states: GameState, actions, *, names, human_seat: int, agent: str,
+                seed: int, grid, result: str, **extra) -> Path:
+    """Write one game. `states` is a GameState whose fields are stacked over time (T+1, ...);
+    `actions` is (T, 2, 5). `extra` keys (e.g. iter, opponent) are stored as-is."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(path, **{"state_" + k: np.asarray(getattr(states, k)) for k in GameState._fields},
+                        actions=np.asarray(actions), names=np.array(names), human_seat=human_seat,
+                        agent=agent, seed=seed, grid=np.array(grid), result=result, **extra)
+    return path
+
+
 def load_replay(path: str | Path):
-    """Return (states, actions, meta) for a saved game."""
+    """Return (states, actions, meta) for a saved game. meta also holds any extra keys
+    (training replays add iter, steps, opponent, winner, length)."""
     z = np.load(path)
     T = z["state_armies"].shape[0]
     states = [GameState(**{k: jnp.asarray(z["state_" + k][t]) for k in GameState._fields}) for t in range(T)]
-    meta = {k: z[k].tolist() for k in ("names", "human_seat", "agent", "seed", "grid", "result")}
+    meta = {k: z[k].tolist() for k in z.files if k != "actions" and not k.startswith("state_")}
     return states, z["actions"], meta
 
 

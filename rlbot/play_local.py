@@ -44,6 +44,7 @@ from generals.core.rendering import JaxGameAdapter
 from generals.gui.properties import GuiMode, Properties
 from generals.gui.rendering import Renderer
 from rlbot.agents import make_agent
+from rlbot.replay import save_replay
 
 DIRS = [(-1, 0), (1, 0), (0, -1), (0, 1)]  # U D L R, the simulator's direction order
 KEY_DIR = {pygame.K_UP: 0, pygame.K_w: 0, pygame.K_DOWN: 1, pygame.K_s: 1,
@@ -102,13 +103,9 @@ class LocalGame:
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         agent_tag = Path_(self.args.agent).stem or "agent"  # a run path like runs/x → "x"
         f = out / f"{stamp}_you-vs-{agent_tag}_seed{self.seed}.npz"
-        fields = {k: np.stack([np.asarray(getattr(st, k)) for st in self.history]) for k in GameState._fields}
-        np.savez_compressed(
-            f, **{"state_" + k: v for k, v in fields.items()},
-            actions=np.stack(self.action_log), names=np.array(self.names), human_seat=self.me,
-            agent=self.args.agent, seed=self.seed, grid=np.array(self.args.grid),
-            result=self.result or "unfinished",
-        )
+        stacked = GameState(*[np.stack([np.asarray(getattr(st, k)) for st in self.history]) for k in GameState._fields])
+        save_replay(f, stacked, np.stack(self.action_log), names=self.names, human_seat=self.me,
+                    agent=self.args.agent, seed=self.seed, grid=self.args.grid, result=self.result or "unfinished")
         print(f"Replay saved: {f}   (view: python -m rlbot.replay {f})", flush=True)
 
     def my_general(self):

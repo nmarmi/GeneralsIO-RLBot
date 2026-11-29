@@ -71,3 +71,31 @@ def play(cfg, genv, pool, key, act0, act1, n, params=None):
     init = (states, obs, key, jnp.zeros(n, bool), jnp.full(n, -1, jnp.int32), jnp.zeros(n, jnp.int32))
     (*_, done, winner, length), _ = jax.lax.scan(body, init, None, length=cfg.truncation + 1)
     return winner, length
+
+
+@eqx.filter_jit
+def record(cfg, genv, pool, key, act0, act1, n, params=None):
+    """Like `play`, but keep the whole trajectory of the first game on each of n boards.
+    Returns (states, actions, ends): states stacked (T+1, n, ...) with states[0] the start and
+    states[t+1] the board after step t (before any auto-reset); actions (T, n, 2, 5);
+    ends (T, n) True on the step a game ended. Trim game i at its first end (see `trim`)."""
+    start, obs = reset(cfg, pool, n)
+
+    def body(carry, _):
+        states, obs, key = carry
+        key, k0, k1 = jr.split(key, 3)
+        a = jnp.stack([jax.vmap(act0, (None, 0, 0))(params, seat(obs, 0), jr.split(k0, n)),
+                       jax.vmap(act1, (None, 0, 0))(params, seat(obs, 1), jr.split(k1, n))], axis=1)
+        ts, states = step(genv, pool, states, a)
+        return (states, ts.observation, key), (ts.last_state, a, ts.terminated | ts.truncated)
+
+    _, (traj, actions, ends) = jax.lax.scan(body, (start, obs, key), None, length=cfg.truncation + 1)
+    states = jax.tree.map(lambda s, t: jnp.concatenate([s[None], t]), start, traj)
+    return states, actions, ends
+
+
+def trim(states, actions, ends, i):
+    """Game i of a `record` result as numpy: (states with fields (T+1, ...), actions (T, 2, 5))."""
+    import numpy as np
+    T = int(np.argmax(np.asarray(ends[:, i]))) + 1 if bool(ends[:, i].any()) else ends.shape[0]
+    return jax.tree.map(lambda x: np.asarray(x[:T + 1, i]), states), np.asarray(actions[:T, i])

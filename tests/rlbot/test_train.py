@@ -17,3 +17,25 @@ def test_tiny_training_run_and_reload(tmp_path):
     _, obs = env.reset(cfg, env.make_env(cfg)[1], 1)
     a = agent.act(jax.tree.map(lambda x: x[0, 0], obs), jr.PRNGKey(0))
     assert a.shape == (5,)
+
+
+def test_replays_saved_during_training(tmp_path):
+    import json
+
+    import numpy as np
+
+    from rlbot.replay import load_replay
+    cfg = config.make(None, ["grid=6,6", "spawn_min=4", "truncation=30", "pool_size=64", "num_envs=8",
+                             "rollout=16", "iterations=2", "eval_every=2", "eval_games=4", "channels=8",
+                             "blocks=1", "minibatches=2", "epochs=1", "name=rep", "replay_every=1",
+                             "replay_games=2", "replay_opponents=random,self"])
+    train(cfg, out_root=tmp_path)
+    rows = [json.loads(l) for l in (tmp_path / "rep" / "replays" / "index.jsonl").read_text().splitlines()]
+    assert [(r["iter"], r["opponent"]) for r in rows] == [(i, o) for i in (0, 1, 2) for o in ("random", "self")
+                                                         for _ in range(2)]
+    states, actions, meta = load_replay(tmp_path / "rep" / "replays" / rows[-1]["file"])
+    assert len(states) == len(actions) + 1 == meta["length"] + 1 and actions.shape[1:] == (2, 5)
+    assert meta["iter"] == 2 and meta["opponent"] == "self" and meta["result"] in ("win", "loss", "draw")
+    # the first state is the untouched board, and play actually happened
+    assert int(states[0].time) == 0 and int(states[-1].time) == len(actions)
+    assert not np.array_equal(np.asarray(states[0].armies), np.asarray(states[-1].armies))

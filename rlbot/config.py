@@ -50,6 +50,9 @@ class Config:
     eval_every: int = 25
     eval_games: int = 256
     eval_opponents: tuple[str, ...] = ("random", "expander")
+    replay_every: int = 25               # save sample games every N iterations (and at iter 0); 0 = off
+    replay_games: int = 2                # games per opponent; same held-out boards every time
+    replay_opponents: tuple[str, ...] = ()   # scripted names and/or "self" (current snapshot); () = eval_opponents
     name: str = ""                       # run dir is runs/<name> (default: a timestamp)
     seed: int = 0
 

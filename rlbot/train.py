@@ -6,7 +6,9 @@
 
 Settings are the fields of `rlbot.config.Config`. Each iteration collects num_envs x rollout
 steps inside one jitted lax.scan, then runs `epochs` passes of `minibatches` PPO updates.
-Writes runs/<name>/{config.json, meta.json, log.csv, model.eqx, model_<iter>.eqx}.
+Writes runs/<name>/{config.json, meta.json, log.csv, eval.jsonl, model.eqx, model_<iter>.eqx} and
+sample games runs/<name>/replays/it<iter>_<opponent>_g<k>.npz + index.jsonl every `replay_every`
+iterations (view one with `python -m rlbot.replay FILE`).
 
 Reward (seat 0): +1 win / -1 loss at the end, plus potential-based shaping
   shaping * (gamma * phi(s') - phi(s)),  phi = mean of relative land and army leads in [-1, 1],
@@ -31,6 +33,7 @@ from rlbot import config, env
 from rlbot.agents import AGENTS, load_net
 from rlbot.arena import wilson
 from rlbot.net import Net, decode, features, legal_mask, masked, sample
+from rlbot.replay import save_replay
 
 
 # ----- pieces -----
@@ -172,6 +175,41 @@ def evaluate(cfg, net, genv, pool, act, opp_acts, key) -> dict:
     return out
 
 
+def replay_acts(cfg) -> dict:
+    """Seat functions for recorded games, built once so `env.record` compiles once per opponent.
+    params = (learner net, opponent net); "self" plays the snapshot (or the net itself if the
+    run isn't self-play)."""
+    me = net_act(cfg.truncation)
+
+    def seats(o):
+        opp = scripted_act(o) if o != "self" else None
+        return (lambda p, obs, k: me(p[0], obs, k),
+                (lambda p, obs, k: me(p[1], obs, k)) if o == "self" else (lambda p, obs, k: opp(None, obs, k)))
+
+    acts = {o: seats(o) for o in cfg.replay_opponents or cfg.eval_opponents}
+    return acts
+
+
+def save_replays(cfg, run: Path, it: int, net, opp_net, genv, pool, acts) -> None:
+    """Play cfg.replay_games per opponent on the first held-out boards (the same boards and
+    sampling key every time, so iterations are comparable) and save them under run/replays/."""
+    out = run / "replays"
+    for o, (a0, a1) in acts.items():
+        states, actions, ends = env.record(cfg, genv, pool, jr.PRNGKey(cfg.seed + 1), a0, a1,
+                                           cfg.replay_games, (net, opp_net))
+        for g in range(cfg.replay_games):
+            st, ac = env.trim(states, actions, ends, g)
+            winner = int(st.winner[-1])                  # -1 = truncated (draw)
+            result = {0: "win", 1: "loss"}.get(winner, "draw")
+            f = save_replay(out / f"it{it:05d}_{o}_g{g}.npz", st, ac, names=[f"{run.name}@{it}", o],
+                            human_seat=0, agent=str(run), seed=g, grid=cfg.grid, result=result,
+                            iter=it, steps=it * cfg.num_envs * cfg.rollout, opponent=o, winner=winner,
+                            length=len(ac))
+            with open(out / "index.jsonl", "a") as fh:
+                fh.write(json.dumps(dict(iter=it, steps=it * cfg.num_envs * cfg.rollout, opponent=o, game=g,
+                                         file=f.name, result=result, length=len(ac))) + "\n")
+
+
 def train(cfg: config.Config, init: str | None = None, out_root: str = "runs") -> Net:
     name = cfg.name or time.strftime("%Y%m%d_%H%M%S")
     run = Path(out_root) / name
@@ -192,6 +230,7 @@ def train(cfg: config.Config, init: str | None = None, out_root: str = "runs") -
     eval_genv, eval_pool = env.make_env(cfg, cfg.seed + 10_000)   # held-out boards
     my_act = net_act(cfg.truncation)
     eval_acts = {o: scripted_act(o) for o in cfg.eval_opponents}
+    rep_acts = replay_acts(cfg) if cfg.replay_every else {}
 
     n_params = sum(x.size for x in jax.tree.leaves(eqx.filter(net, eqx.is_array)))
     print(f"run {run}  commit {commit}  params {n_params:,}  device {jax.devices()[0]}")
@@ -199,6 +238,8 @@ def train(cfg: config.Config, init: str | None = None, out_root: str = "runs") -
     log = open(run / "log.csv", "w", newline="")
     writer = None
     steps_per_iter = cfg.num_envs * cfg.rollout
+    if rep_acts:
+        save_replays(cfg, run, 0, net, net, eval_genv, eval_pool, rep_acts)   # the untrained net
 
     for it in range(1, cfg.iterations + 1):
         t = time.perf_counter()
@@ -227,6 +268,8 @@ def train(cfg: config.Config, init: str | None = None, out_root: str = "runs") -
                 f.write(json.dumps(dict(iter=it, steps=it * steps_per_iter) | res) + "\n")
             print("  eval " + "  ".join(f"{o}: {r['W']}-{r['D']}-{r['L']} score {r['score']:.3f} {r['ci']}"
                                         for o, r in res.items()), flush=True)
+        if rep_acts and (it % cfg.replay_every == 0 or it == cfg.iterations):
+            save_replays(cfg, run, it, net, opp_net if cfg.opponent == "self" else net, eval_genv, eval_pool, rep_acts)
     log.close()
     print(f"saved {run / 'model.eqx'}")
     return net
