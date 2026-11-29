@@ -22,8 +22,8 @@ def main():
     """Parse args, simulate one game headless, then open it in the replay viewer."""
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("agent0", help="agent name (see rlbot.agents)")
-    p.add_argument("agent1", help="agent name (see rlbot.agents)")
+    p.add_argument("agent0", help="scripted bot name or trained run dir / .eqx")
+    p.add_argument("agent1", help="scripted bot name or trained run dir / .eqx")
     p.add_argument("--seed", type=int, default=0, help="map seed")
     p.add_argument("--grid", type=int, nargs=2, default=(10, 10))
     p.add_argument("--truncation", type=int, default=500)

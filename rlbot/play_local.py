@@ -100,7 +100,8 @@ class LocalGame:
         out = Path_(self.args.replay_dir)
         out.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        f = out / f"{stamp}_you-vs-{self.args.agent}_seed{self.seed}.npz"
+        agent_tag = Path_(self.args.agent).stem or "agent"  # a run path like runs/x → "x"
+        f = out / f"{stamp}_you-vs-{agent_tag}_seed{self.seed}.npz"
         fields = {k: np.stack([np.asarray(getattr(st, k)) for st in self.history]) for k in GameState._fields}
         np.savez_compressed(
             f, **{"state_" + k: v for k, v in fields.items()},
@@ -296,7 +297,7 @@ class LocalGame:
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("agent", help="agent name (see rlbot.agents)")
+    p.add_argument("agent", help="scripted bot name or trained run dir / .eqx")
     p.add_argument("--grid", type=int, nargs=2, default=(15, 15))
     p.add_argument("--seed", type=int, default=0, help="map seed (R advances it)")
     p.add_argument("--truncation", type=int, default=1000, help="turn limit (draw)")
