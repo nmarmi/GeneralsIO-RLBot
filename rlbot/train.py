@@ -266,6 +266,7 @@ def train(cfg: config.Config, init: str | None = None, out_root: str = "runs") -
     if rep_acts:
         save_replays(cfg, run, 0, net, net, eval_genv, eval_pool, rep_acts)   # the untrained net
 
+    start = time.perf_counter()
     for it in range(1, cfg.iterations + 1):
         t = time.perf_counter()
         net, opt_state, states, obs, key, info = iteration(cfg, genv, opp_act, mix_act, optim, net, opt_state,
@@ -274,6 +275,7 @@ def train(cfg: config.Config, init: str | None = None, out_root: str = "runs") -
         if cfg.opponent == "self":
             info["opp_iter"] = opp_iter
         dt = time.perf_counter() - t
+        last = it == cfg.iterations or (cfg.hours > 0 and time.perf_counter() - start > cfg.hours * 3600)
         row = dict(iter=it, steps=it * steps_per_iter, sps=round(steps_per_iter / dt)) | {k: round(v, 4) for k, v in info.items()}
         if writer is None:
             writer = csv.DictWriter(log, fieldnames=list(row))
@@ -292,7 +294,7 @@ def train(cfg: config.Config, init: str | None = None, out_root: str = "runs") -
                 opp_iter, opp_net = pick.choice(snapshots[:-1])
             else:
                 opp_iter, opp_net = snapshots[-1]
-        if it % cfg.eval_every == 0 or it == cfg.iterations:
+        if it % cfg.eval_every == 0 or last:
             eqx.tree_serialise_leaves(run / "model.eqx", net)
             eqx.tree_serialise_leaves(run / f"model_{it}.eqx", net)
             key, k = jr.split(key)
@@ -301,8 +303,10 @@ def train(cfg: config.Config, init: str | None = None, out_root: str = "runs") -
                 f.write(json.dumps(dict(iter=it, steps=it * steps_per_iter) | res) + "\n")
             print("  eval " + "  ".join(f"{o}: {r['W']}-{r['D']}-{r['L']} score {r['score']:.3f} {r['ci']}"
                                         for o, r in res.items()), flush=True)
-        if rep_acts and (it % cfg.replay_every == 0 or it == cfg.iterations):
+        if rep_acts and (it % cfg.replay_every == 0 or last):
             save_replays(cfg, run, it, net, opp_net if cfg.opponent == "self" else net, eval_genv, eval_pool, rep_acts)
+        if last:
+            break
     log.close()
     print(f"saved {run / 'model.eqx'}")
     return net

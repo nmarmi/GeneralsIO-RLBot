@@ -39,6 +39,7 @@ class Config:
     num_envs: int = 256
     rollout: int = 128                   # steps per env per iteration
     iterations: int = 500
+    hours: float = 0.0                   # wall-clock cap: stop (save + final eval) after this long; 0 = none
     lr: float = 3e-4
     gamma: float = 0.995
     lam: float = 0.95

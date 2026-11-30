@@ -67,3 +67,13 @@ def test_self_play_with_scripted_mix_and_snapshot_pool(tmp_path):
     assert {"win_bot", "loss_snap", "opp_iter"} <= set(rows[0])
     # latest_prob=0: every refresh picks an *earlier* snapshot, never the one just added
     assert all(float(r["opp_iter"]) < int(r["iter"]) for r in rows)
+
+
+def test_hours_cap_stops_early_with_a_final_eval(tmp_path):
+    cfg = config.make(None, ["grid=6,6", "spawn_min=4", "truncation=30", "pool_size=64", "num_envs=8",
+                             "rollout=16", "iterations=50", "eval_every=100", "eval_games=4", "channels=8",
+                             "blocks=1", "minibatches=2", "epochs=1", "name=cap", "replay_every=0", "hours=1e-9"])
+    train(cfg, out_root=tmp_path)
+    evals = (tmp_path / "cap" / "eval.jsonl").read_text().splitlines()
+    assert len(evals) == 1 and json.loads(evals[0])["iter"] == 1
+    assert (tmp_path / "cap" / "model_1.eqx").exists()
