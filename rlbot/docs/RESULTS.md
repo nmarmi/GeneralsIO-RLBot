@@ -118,16 +118,47 @@ causes: a weak learning signal from evenly matched games, the entropy bonus (`en
 steps, and only 25% of games against a punishing fixed opponent. s2_hunter12 gained most where s1_hunter was weakest: 15×15
 against expander went from 0.719 to 0.914.
 
-### s3_mix18: 80% hunter, 20% self-play on 12–18 boards (running, 2026-11-30)
+### s3_mix18: 80% hunter, 20% self-play on 12–18 boards (final agent, 2026-11-30)
 
-Started from s2_hunter12 by `runs/overnight_s3.sh`: boards 12–18 mixed (49 shapes, padded to 18), fog, 6–12 cities,
-spawn ≥ 10, truncation 2000, `opponent=self scripted_frac=0.8 mix_opponent=hunter snapshot_every=20 latest_prob=0.5`, 7.5 h cap.
-Eval every 50 iterations against hunter and frozen s2_hunter12. When training ends, the script runs the final arenas into
-`runs/final/`: s3_mix18 against expander, hunter and harvester on 12×12, 15×15 and 18×18 (8–12 cities, spawn ≥ 14,
-truncation 2000), and against s2_hunter12 on 15×15 and 18×18; 128 maps × 2 seats each. Results: TODO.
+**Result: s3_mix18 is the final agent.** It beats all three scripted bots at 12, 15 and 18 (0.875–0.953), and beats
+s2_hunter12 head to head on 18×18 (0.598 [0.537, 0.656]); on 15×15 the two are even.
+
+Started from s2_hunter12 by `runs/overnight_s3.sh` (commit b21b2a8): boards 12–18 mixed (49 shapes, padded to 18), fog,
+6–12 cities, spawn ≥ 10, truncation 2000, `opponent=self scripted_frac=0.8 mix_opponent=hunter snapshot_every=20 latest_prob=0.5`.
+It ran alone on the CPU (~220 steps/s, ~170 s per iteration) and stopped at the 7.5 h cap: 159 iterations, 5.2M env steps,
+00:15–07:45. Final arenas (`runs/final/`) ran 07:45–10:01.
+
+Final arenas: 128 maps × 2 seats = 256 games each. 12×12: 5–8 cities, spawn ≥ 10, truncation 1500; 15×15: 7–10 cities,
+spawn ≥ 12, truncation 1500; 18×18: 8–12 cities, spawn ≥ 14, truncation 2000.
+
+| board | expander | hunter | harvester |
+|---|---|---|---|
+| 12×12 | 238-2-16 0.934 [0.896, 0.958] | 241-5-10 0.951 [0.917, 0.972] | 244-0-12 0.953 [0.920, 0.973] |
+| 15×15 | 235-4-17 0.926 [0.887, 0.952] | 236-1-19 0.924 [0.885, 0.950] | 236-0-20 0.922 [0.882, 0.949] |
+| 18×18 | 219-10-27 0.875 [0.829, 0.910] | 231-5-20 0.912 [0.871, 0.941] | 235-1-20 0.920 [0.880, 0.947] |
+
+| match | board | W-D-L | score [95% CI] | JSON |
+|---|---|---|---|---|
+| s3_mix18 vs s2_hunter12 | 15×15 | 136-0-120 | 0.531 [0.470, 0.591] | `arena_20261130_093753` |
+| s3_mix18 vs s2_hunter12 | 18×18 | 148-10-98 | **0.598** [0.537, 0.656] | `arena_20261130_100117` |
+
+Against expander on 15×15, the board size where s1_hunter was weakest: s1_hunter 0.719 → s2_hunter12 0.914 → s3_mix18 0.926.
+
+Trainer eval (128 held-out 12–18 games, seat 0):
+
+| iteration | hunter | frozen s2_hunter12 |
+|---|---|---|
+| 50  | 119-2-7 0.938 [0.882, 0.968] | 69-2-57 0.547 [0.461, 0.630] |
+| 100 | 113-1-14 0.887 [0.820, 0.931] | 54-5-69 0.441 [0.358, 0.528] |
+| 150 | 111-2-15 0.875 [0.807, 0.922] | 70-2-56 0.555 [0.468, 0.638] |
+| 159 | 119-1-8 0.934 [0.877, 0.965] | 62-2-64 0.492 [0.407, 0.578] |
+
+What the logs show: the hunter envs stayed at 0.82–0.97 wins and snapshot games at about 0.5, as designed. Entropy rose
+from 2.2 to a peak of 2.74 near it148, then fell back to about 2.5. This is the same self-play drift as s2_self12, but
+milder with only 20% self-play. On the mixed 12–18 eval the head-to-head against s2_hunter12 stayed around 0.5 throughout. The
+gain shows on the biggest boards: the 18×18 arena is the only head-to-head whose CI is entirely above 0.5.
 
 ### Still to do (final evals, TODO)
 
-- Arena of the final agent against all four bots, both seats, with CIs.
 - Match against Devyn's agent.
 - Human games via `rlbot.play_online`.
