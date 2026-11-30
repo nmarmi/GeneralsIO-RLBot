@@ -49,7 +49,7 @@ class Config:
     # --- eval / logging ---
     eval_every: int = 25
     eval_games: int = 256
-    eval_opponents: tuple[str, ...] = ("random", "expander")
+    eval_opponents: tuple[str, ...] = ("random", "expander")   # scripted names or trained runs (dir / .eqx)
     replay_every: int = 25               # save sample games every N iterations (and at iter 0); 0 = off
     replay_games: int = 2                # games per opponent; same held-out boards every time
     replay_opponents: tuple[str, ...] = ()   # scripted names and/or "self" (current snapshot); () = eval_opponents

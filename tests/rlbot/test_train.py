@@ -1,4 +1,6 @@
 """One tiny PPO run end to end, then the saved model loads as an agent."""
+import json
+
 import jax
 import jax.random as jr
 
@@ -39,3 +41,15 @@ def test_replays_saved_during_training(tmp_path):
     # the first state is the untouched board, and play actually happened
     assert int(states[0].time) == 0 and int(states[-1].time) == len(actions)
     assert not np.array_equal(np.asarray(states[0].armies), np.asarray(states[-1].armies))
+
+
+def test_trained_run_as_fixed_opponent(tmp_path):
+    base = ["grid=6,6", "spawn_min=4", "truncation=30", "pool_size=64", "num_envs=8", "rollout=16",
+            "eval_games=4", "channels=8", "blocks=1", "minibatches=2", "epochs=1", "replay_every=0"]
+    train(config.make(None, base + ["iterations=1", "eval_every=1", "name=base"]), out_root=tmp_path)
+    # a trained run is a valid training opponent and eval opponent
+    cfg = config.make(None, base + ["iterations=1", "eval_every=1", "name=vsrun", f"opponent={tmp_path / 'base'}",
+                                    f"eval_opponents=random,{tmp_path / 'base'}"])
+    train(cfg, out_root=tmp_path)
+    ev = json.loads((tmp_path / "vsrun" / "eval.jsonl").read_text().splitlines()[0])
+    assert str(tmp_path / "base") in ev

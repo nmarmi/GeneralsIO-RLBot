@@ -30,7 +30,7 @@ import jax.random as jr
 import optax
 
 from rlbot import config, env
-from rlbot.agents import AGENTS, load_net
+from rlbot.agents import load_net, make_agent
 from rlbot.arena import wilson
 from rlbot.net import Net, decode, features, legal_mask, masked, sample
 from rlbot.replay import save_replay
@@ -48,7 +48,8 @@ def potential(states) -> jnp.ndarray:
 
 
 def scripted_act(name):
-    agent = AGENTS[name](id=name)
+    """A fixed opponent: a scripted bot name or a trained run (dir / .eqx), ignoring params."""
+    agent = make_agent(name)
     return lambda params, obs, key: agent.act(obs, key)
 
 
