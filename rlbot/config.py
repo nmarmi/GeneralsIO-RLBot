@@ -32,6 +32,10 @@ class Config:
     # --- ppo ---
     opponent: str = "random"             # a scripted agent name, or "self" (frozen snapshot of the net)
     snapshot_every: int = 20             # self-play: refresh the opponent snapshot every N iterations
+    latest_prob: float = 1.0             # self-play: chance a refresh picks the newest snapshot; else a uniform
+                                         #   pick from all earlier ones (the init net included). 1.0 = no pool
+    scripted_frac: float = 0.0           # self-play: share of envs whose seat 1 is `mix_opponent` instead
+    mix_opponent: str = "hunter"         #   (keeps the scripted bots in the training mix)
     num_envs: int = 256
     rollout: int = 128                   # steps per env per iteration
     iterations: int = 500

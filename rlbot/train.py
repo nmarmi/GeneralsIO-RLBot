@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import random
 import subprocess
 import time
 from pathlib import Path
@@ -53,6 +54,11 @@ def scripted_act(name):
     return lambda params, obs, key: agent.act(obs, key)
 
 
+def n_scripted(cfg) -> int:
+    """Envs [0, k) play cfg.mix_opponent in seat 1; the rest play the opponent snapshot."""
+    return round(cfg.scripted_frac * cfg.num_envs) if cfg.opponent == "self" else 0
+
+
 def net_act(truncation):
     return lambda net, obs, key: sample(net, obs, key, truncation)[0]
 
@@ -64,9 +70,18 @@ def policy(net, x, mask):
 
 # ----- one iteration: rollout + GAE + PPO update, all jitted -----
 
-def rollout(cfg, genv, opp_act, net, opp_net, pool, states, obs, key):
+def rollout(cfg, genv, opp_act, mix_act, net, opp_net, pool, states, obs, key):
     n, T = cfg.num_envs, cfg.truncation
     h, w = obs.armies.shape[-2:]
+    k = n_scripted(cfg)
+
+    def opponent(o1, keys):
+        part = lambda f, p, sl: jax.vmap(f, (None, 0, 0))(p, jax.tree.map(lambda x: x[sl], o1), keys[sl])
+        if k == 0:
+            return part(opp_act, opp_net, slice(None))
+        if k == n:
+            return part(mix_act, None, slice(None))
+        return jnp.concatenate([part(mix_act, None, slice(0, k)), part(opp_act, opp_net, slice(k, n))])
 
     def body(carry, _):
         states, obs, key = carry
@@ -78,7 +93,7 @@ def rollout(cfg, genv, opp_act, net, opp_net, pool, states, obs, key):
         idx = jr.categorical(k0, logp_all)
         logp = jnp.take_along_axis(logp_all, idx[:, None], 1)[:, 0]
         a0 = jax.vmap(decode, (0, None, None))(idx, h, w)
-        a1 = jax.vmap(opp_act, (None, 0, 0))(opp_net, env.seat(obs, 1), jr.split(k1, n))
+        a1 = opponent(env.seat(obs, 1), jr.split(k1, n))
         ts, next_states = env.step(genv, pool, states, jnp.stack([a0, a1], 1))
 
         term, trunc = ts.terminated, ts.truncated
@@ -122,9 +137,9 @@ def ppo_loss(net, cfg, b):
 
 
 @eqx.filter_jit
-def collect(cfg, genv, opp_act, net, opp_net, pool, states, obs, key):
+def collect(cfg, genv, opp_act, mix_act, net, opp_net, pool, states, obs, key):
     """Rollout + GAE → (states, obs, flat batch, rollout stats)."""
-    states, obs, data, last_v = rollout(cfg, genv, opp_act, net, opp_net, pool, states, obs, key)
+    states, obs, data, last_v = rollout(cfg, genv, opp_act, mix_act, net, opp_net, pool, states, obs, key)
     adv, ret = gae(cfg, data["r"], data["v"], data["done"], last_v)
     batch = {k: data[k] for k in ("x", "mask", "idx", "logp")} | dict(adv=adv, ret=ret)
     batch = jax.tree.map(lambda a: a.reshape((-1,) + a.shape[2:]), batch)
@@ -132,6 +147,11 @@ def collect(cfg, genv, opp_act, net, opp_net, pool, states, obs, key):
     per_game = lambda x: x.sum() / jnp.maximum(games, 1)
     info = dict(games=games, win=per_game(data["win"]), loss=per_game(data["loss"]),
                 length=per_game(data["length"]), reward=data["r"].mean(), value=data["v"].mean())
+    k = n_scripted(cfg)
+    if 0 < k < cfg.num_envs:   # the same stats split by opponent: scripted envs [0, k), snapshot envs [k, n)
+        for tag, sl in (("bot", slice(0, k)), ("snap", slice(k, None))):
+            g = jnp.maximum(data["done"][:, sl].sum(), 1)
+            info |= {f"win_{tag}": data["win"][:, sl].sum() / g, f"loss_{tag}": data["loss"][:, sl].sum() / g}
     return states, obs, batch, info
 
 
@@ -144,11 +164,11 @@ def update(cfg, optim, net, opt_state, batch, idx):
     return eqx.apply_updates(net, updates), opt_state, stats
 
 
-def iteration(cfg, genv, opp_act, optim, net, opt_state, opp_net, pool, states, obs, key):
+def iteration(cfg, genv, opp_act, mix_act, optim, net, opt_state, opp_net, pool, states, obs, key):
     # The epoch/minibatch loop runs in Python: nested lax.scans around the conv gradient
     # ran ~15x slower on CPU XLA than these separately jitted steps.
     key, k_roll, k_perm = jr.split(key, 3)
-    states, obs, batch, info = collect(cfg, genv, opp_act, net, opp_net, pool, states, obs, k_roll)
+    states, obs, batch, info = collect(cfg, genv, opp_act, mix_act, net, opp_net, pool, states, obs, k_roll)
     size = batch["idx"].shape[0]
     mb = size // cfg.minibatches
     stats = []
@@ -225,6 +245,10 @@ def train(cfg: config.Config, init: str | None = None, out_root: str = "runs") -
     opt_state = optim.init(eqx.filter(net, eqx.is_array))
     opp_net = net
     opp_act = net_act(cfg.truncation) if cfg.opponent == "self" else scripted_act(cfg.opponent)
+    mix_act = scripted_act(cfg.mix_opponent) if n_scripted(cfg) else None
+    snapshots = [(0, net)]          # self-play pool: (iteration, net); 0 = the init net
+    opp_iter = 0
+    pick = random.Random(cfg.seed)
 
     genv, pool = env.make_env(cfg, cfg.seed)
     states, obs = env.reset(cfg, pool, cfg.num_envs)
@@ -244,9 +268,11 @@ def train(cfg: config.Config, init: str | None = None, out_root: str = "runs") -
 
     for it in range(1, cfg.iterations + 1):
         t = time.perf_counter()
-        net, opt_state, states, obs, key, info = iteration(cfg, genv, opp_act, optim, net, opt_state, opp_net,
-                                                           pool, states, obs, key)
+        net, opt_state, states, obs, key, info = iteration(cfg, genv, opp_act, mix_act, optim, net, opt_state,
+                                                           opp_net, pool, states, obs, key)
         info = {k: float(v) for k, v in info.items()}
+        if cfg.opponent == "self":
+            info["opp_iter"] = opp_iter
         dt = time.perf_counter() - t
         row = dict(iter=it, steps=it * steps_per_iter, sps=round(steps_per_iter / dt)) | {k: round(v, 4) for k, v in info.items()}
         if writer is None:
@@ -256,10 +282,16 @@ def train(cfg: config.Config, init: str | None = None, out_root: str = "runs") -
         log.flush()
         print(f"it {it:4d}  {row['sps']:6d} sps  games {info['games']:4.0f}  W {info['win']:.2f} L {info['loss']:.2f}  "
               f"len {info['length']:5.0f}  ent {info['ent']:.2f}  kl {info['kl']:.4f}  vl {info['vl']:.4f}  "
-              f"v {info['value']:+.2f}", flush=True)
+              f"v {info['value']:+.2f}"
+              + (f"  bot W {info['win_bot']:.2f} L {info['loss_bot']:.2f}  snap@{info['opp_iter']:.0f} "
+                 f"W {info['win_snap']:.2f} L {info['loss_snap']:.2f}" if "win_bot" in info else ""), flush=True)
 
         if cfg.opponent == "self" and it % cfg.snapshot_every == 0:
-            opp_net = net
+            snapshots.append((it, net))
+            if pick.random() >= cfg.latest_prob:
+                opp_iter, opp_net = pick.choice(snapshots[:-1])
+            else:
+                opp_iter, opp_net = snapshots[-1]
         if it % cfg.eval_every == 0 or it == cfg.iterations:
             eqx.tree_serialise_leaves(run / "model.eqx", net)
             eqx.tree_serialise_leaves(run / f"model_{it}.eqx", net)

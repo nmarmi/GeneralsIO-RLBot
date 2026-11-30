@@ -53,3 +53,17 @@ def test_trained_run_as_fixed_opponent(tmp_path):
     train(cfg, out_root=tmp_path)
     ev = json.loads((tmp_path / "vsrun" / "eval.jsonl").read_text().splitlines()[0])
     assert str(tmp_path / "base") in ev
+
+
+def test_self_play_with_scripted_mix_and_snapshot_pool(tmp_path):
+    import csv
+    cfg = config.make(None, ["grid=6,6", "spawn_min=4", "truncation=30", "pool_size=64", "num_envs=8",
+                             "rollout=16", "iterations=4", "eval_every=4", "eval_games=4", "channels=8",
+                             "blocks=1", "minibatches=2", "epochs=1", "name=mix", "opponent=self",
+                             "snapshot_every=1", "latest_prob=0.0", "scripted_frac=0.25", "mix_opponent=expander",
+                             "replay_every=0"])
+    train(cfg, out_root=tmp_path)
+    rows = list(csv.DictReader(open(tmp_path / "mix" / "log.csv")))
+    assert {"win_bot", "loss_snap", "opp_iter"} <= set(rows[0])
+    # latest_prob=0: every refresh picks an *earlier* snapshot, never the one just added
+    assert all(float(r["opp_iter"]) < int(r["iter"]) for r in rows)
