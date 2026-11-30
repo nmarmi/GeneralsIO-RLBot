@@ -1,8 +1,9 @@
-"""PPO for generals.io. The learner sits in seat 0; seat 1 is a scripted bot or a frozen snapshot.
+"""PPO for generals.io. The learner sits in seat 0; seat 1 is a scripted bot, a frozen trained run, or
+(opponent=self) a snapshot from the self-play pool, optionally with a share of envs playing a scripted bot.
 
     python -m rlbot.train --preset stage0 opponent=random iterations=200 name=s0_random
     python -m rlbot.train --preset stage0 opponent=expander lr=1e-4
-    python -m rlbot.train --preset stage1 --init runs/s0_expander opponent=self
+    python -m rlbot.train --preset stage1 --init runs/s0_random opponent=self latest_prob=0.5 scripted_frac=0.25
 
 Settings are the fields of `rlbot.config.Config`. Each iteration collects num_envs x rollout
 steps inside one jitted lax.scan, then runs `epochs` passes of `minibatches` PPO updates.

@@ -30,7 +30,7 @@ class Config:
     blocks: int = 4                      # residual blocks of two 3x3 convs
 
     # --- ppo ---
-    opponent: str = "random"             # a scripted agent name, or "self" (frozen snapshot of the net)
+    opponent: str = "random"             # a scripted agent name, a trained run (dir / .eqx), or "self" (snapshot pool)
     snapshot_every: int = 20             # self-play: refresh the opponent snapshot every N iterations
     latest_prob: float = 1.0             # self-play: chance a refresh picks the newest snapshot; else a uniform
                                          #   pick from all earlier ones (the init net included). 1.0 = no pool
@@ -57,7 +57,7 @@ class Config:
     eval_opponents: tuple[str, ...] = ("random", "expander")   # scripted names or trained runs (dir / .eqx)
     replay_every: int = 25               # save sample games every N iterations (and at iter 0); 0 = off
     replay_games: int = 2                # games per opponent; same held-out boards every time
-    replay_opponents: tuple[str, ...] = ()   # scripted names and/or "self" (current snapshot); () = eval_opponents
+    replay_opponents: tuple[str, ...] = ()   # scripted names and/or "self" (current snapshot), no run paths; () = eval_opponents
     name: str = ""                       # run dir is runs/<name> (default: a timestamp)
     seed: int = 0
 
