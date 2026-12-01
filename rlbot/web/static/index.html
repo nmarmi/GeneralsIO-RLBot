@@ -30,6 +30,13 @@
   </div>
   <div class="scores" id="scores"></div>
   <div class="boardwrap"><canvas id="board"></canvas><div id="banner" class="banner hidden"></div></div>
+  <div class="bar hidden" id="pbar">
+    <b>Replay</b>
+    <button id="pplay">Play</button>
+    <input type="range" id="pslider" min="0" value="0">
+    <span id="ptick"></span>
+    <label><input type="checkbox" id="pfog"> your fog</label>
+  </div>
   <p class="help">Click one of your tiles to select it (click it again for 50%). Move with arrows / WASD or by clicking a
     neighbouring tile; moves queue up and one runs per turn. <b>E</b> undo, <b>Q</b> clear queue, <b>Space</b> pause.
     You are <span class="me">red</span>. Capture the blue general to win. The bot runs in your browser, on a map made

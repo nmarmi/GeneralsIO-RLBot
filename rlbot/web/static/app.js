@@ -78,7 +78,7 @@ function scoreLine(names, stats, tick) {
 }
 
 // ------------------------------------------------------------------ play (runs entirely in the browser: engine.js)
-const P = { started: false, s: null, net: null, view: null, queue: [], selected: null, half: false, paused: false, timer: null, cs: 30, label: "", result: null };
+const P = { started: false, history: [], replayT: null, replayTimer: null, s: null, net: null, view: null, queue: [], selected: null, half: false, paused: false, timer: null, cs: 30, label: "", result: null };
 const NETS = {};
 let META = null, MAPS = null;
 
@@ -91,6 +91,9 @@ async function initPlay() {
   for (const id of ["agent", "size"]) $(id).onchange = () => { if (!P.started || P.result) loadGame(); };
   $("pause").onclick = togglePause;
   $("board").addEventListener("mousedown", onBoardClick);
+  $("pslider").oninput = () => { stopGameReplay(); P.replayT = +$("pslider").value; render(); };
+  $("pfog").onchange = render;
+  $("pplay").onclick = () => (P.replayTimer ? stopGameReplay() : playGameReplay());
   document.addEventListener("keydown", onKey);
   await loadGame(); // show the board before the first click
 }
@@ -105,7 +108,7 @@ async function startGame() {
 }
 
 async function loadGame() {
-  clearTimeout(P.timer);
+  clearTimeout(P.timer); stopGameReplay(); $("pbar").classList.add("hidden");
   $("start").disabled = true; $("banner").classList.add("hidden");
   $("scores").textContent = "Loading…";
   try {
@@ -114,7 +117,8 @@ async function loadGame() {
     NETS[file] = NETS[file] || Engine.loadNet(await api(file));
     const maps = MAPS[$("size").value], map = maps[Math.floor(Math.random() * maps.length)];
     Object.assign(P, { s: Engine.fromMap(map), net: NETS[file], queue: [], selected: null, half: false, paused: false,
-      result: null, started: false, label: $("agent").selectedOptions[0].text.split(" ")[0] });
+      result: null, started: false, replayT: null, label: $("agent").selectedOptions[0].text.split(" ")[0] });
+    P.history = [P.s];
     P.selected = [Math.floor(map.generals[0] / map.n), map.generals[0] % map.n];
     $("start").textContent = "Start"; $("pause").disabled = true; $("pause").textContent = "Pause";
     render();
@@ -124,6 +128,7 @@ async function loadGame() {
 
 function render() {
   if (!P.s) return;
+  if (P.result && P.replayT !== null) return renderGameReplay();
   const v = P.view = Engine.view(P.s, 0, !!P.result);
   P.cs = drawBoard($("board"), v, { queue: P.queue, selected: P.result ? null : P.selected, half: P.half });
   $("scores").innerHTML = scoreLine(["You", P.label], v.stats, v.tick) + (P.paused ? " &nbsp; <b>PAUSED</b>" : "")
@@ -147,11 +152,38 @@ function tick() {
     if (legal[(d * s.H + r) * s.W + c]) { mine = [0, r, c, d, half ? 1 : 0]; break; }
   }
   P.s = Engine.step(s, [mine, Engine.act(P.net, s, 1)]);
+  P.history.push(P.s);
   if (P.s.winner >= 0) P.result = P.s.winner === 0 ? "win" : "loss";
   else if (P.s.time >= META.truncation) P.result = "draw";
+  if (P.result) { // game over: offer the replay of this game
+    $("pslider").max = P.history.length - 1; $("pslider").value = P.history.length - 1;
+    $("ptick").textContent = `${P.history.length - 1}/${P.history.length - 1}`;
+    $("pbar").classList.remove("hidden"); $("pause").disabled = true;
+  }
   if (!P.queue.length && P.selected && P.s.owner[P.selected[0] * P.s.W + P.selected[1]] !== 0) P.selected = null;
   render(); schedule();
 }
+
+// ---- replay of the game just played (full board, or the human's fog with the checkbox)
+function renderGameReplay() {
+  const t = P.replayT, s = P.history[t], last = P.history.length - 1;
+  const v = Engine.view(s, 0, !$("pfog").checked);
+  P.cs = drawBoard($("board"), v, {});
+  $("banner").classList.toggle("hidden", t !== last);
+  $("pslider").value = t; $("ptick").textContent = `${t}/${last}`;
+  $("scores").innerHTML = scoreLine(["You", P.label], v.stats, v.tick) + " &nbsp; <b>REPLAY</b>";
+}
+
+function playGameReplay() {
+  if (P.replayT === null || P.replayT >= P.history.length - 1) P.replayT = 0;
+  $("pplay").textContent = "Pause";
+  P.replayTimer = setInterval(() => {
+    if (P.replayT >= P.history.length - 1) return stopGameReplay();
+    P.replayT++; render();
+  }, 1000 / 24);
+  render();
+}
+function stopGameReplay() { clearInterval(P.replayTimer); P.replayTimer = null; $("pplay").textContent = "Play"; }
 
 function togglePause() {
   if (!P.s || !P.started || P.result) return;
