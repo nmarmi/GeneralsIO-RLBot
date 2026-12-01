@@ -1,6 +1,8 @@
 # A Reinforcement-Learning Agent for generals.io
+[GitHub](https://github.com/nmarmi/GeneralsIO-RLBot) | [Live Demo](https://nmarmi-generals-rl.static.hf.space/)
 
 Final project for **CSE352: Artificial Intelligence** (Nicolo Marmi, Devyn Lewis Fall 2026).
+
 
 We train a **PPO actor-critic** with a small **fully convolutional residual network** to play 1v1
 [generals.io](https://generals.io) under fog of war. Training is a curriculum on growing boards (8×8 → 18×18) against
