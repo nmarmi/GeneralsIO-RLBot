@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>generals.io RL agent</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+</head>
+<body>
+<header>
+  <h1>generals.io RL agent</h1>
+  <nav>
+    <a href="#play" data-tab="play">Play</a>
+    <a href="#replays" data-tab="replays">Training replays</a>
+    <a href="#report" data-tab="report">Report</a>
+  </nav>
+</header>
+
+<main>
+<section id="play" class="tab">
+  <div class="bar">
+    <label>Opponent <select id="agent"></select></label>
+    <label>Board <select id="size"></select></label>
+    <label>Speed <select id="speed">
+      <option value="0.5">0.5×</option><option value="1" selected>1× (generals.io)</option>
+      <option value="2">2×</option><option value="4">4×</option></select></label>
+    <button id="start">Start</button>
+    <button id="pause" disabled>Pause</button>
+  </div>
+  <div class="scores" id="scores"></div>
+  <div class="boardwrap"><canvas id="board"></canvas><div id="banner" class="banner hidden"></div></div>
+  <p class="help">Click one of your tiles to select it (click it again for 50%). Move with arrows / WASD or by clicking a
+    neighbouring tile; moves queue up and one runs per turn. <b>E</b> undo, <b>Q</b> clear queue, <b>Space</b> pause.
+    You are <span class="me">red</span>. Capture the blue general to win. The bot runs in your browser, on a map made
+    by the same generator as training.</p>
+</section>
+
+<section id="replays" class="tab">
+  <div class="bar">
+    <label>Run <select id="rrun"></select></label>
+    <label>Game <select id="rgame"></select></label>
+    <button id="rplay">Play</button>
+    <input type="range" id="rslider" min="0" value="0">
+    <span id="rtick"></span>
+    <label>Speed <select id="rspeed"><option>8</option><option selected>24</option><option>60</option><option>120</option></select> ticks/s</label>
+  </div>
+  <div class="scores" id="rscores"></div>
+  <div class="boardwrap"><canvas id="rboard"></canvas></div>
+  <p class="help">Replays recorded during training on held-out boards with the same seed at every checkpoint, so you can
+    watch the same map get played better over the iterations. <span class="me">Red</span> = the learner,
+    <span class="bot">blue</span> = the opponent (a scripted bot, or the learner's own snapshot for "self").</p>
+</section>
+
+<section id="report" class="tab"><article id="readme">Loading…</article></section>
+</main>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

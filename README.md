@@ -51,9 +51,9 @@ environment's transition function. With perfect information (stage 0 only) it is
 
 | Element | Our choice |
 |---|---|
-| Rules | Classic generals.io: neutral cities, no built castles, no deathtouch (the rules human players use) |
+| State (hidden) | The full board state, not visible to the agent under fog |
 | Observation | The agent's own fogged view (Section 3.1) |
-| Action | `[pass, row, col, direction, split]`, encoded as 8 logits per cell + 1 pass logit |
+| Action | `[pass, row, col, direction, split]`, encoded as 8 logits per cell + 1 pass logit  |
 | Time step | One tick = one move per player |
 | Reward | +1 win, −1 loss, plus potential-based shaping (Section 3.3) |
 | Truncation | 800 ticks (8×8), 1500 (10–15), 2000 (18). For training, a cut-off game bootstraps from the value estimate instead of counting as a draw |
@@ -62,9 +62,7 @@ environment's transition function. With perfect information (stage 0 only) it is
 ### Simulator
 
 The upstream `GeneralsEnv` is pure JAX and stateless, so the whole game loop can be jitted and vectorized with
-`vmap`. On our machine it runs at 1.7–2.8M env steps/s with no policy attached. During training the **policy network
-is the bottleneck, not the simulator**. So we keep the entire rollout (256 games × 128 ticks) inside one
-`jax.jit` / `lax.scan` call.
+`vmap`.
 
 We had to work around two upstream issues. Both are fixed in `rlbot/env.py`, without editing upstream code:
 
@@ -87,23 +85,11 @@ All four are upstream bots. Hunter and harvester are much harder than expander b
 ## 3. Methodology
 
 
-
-| Component | Choice | Course topic |
-|---|---|---|
-| Problem | Zero-sum stochastic game → POMDP against a fixed opponent | MDPs / POMDPs, Markov chains |
-| Learner | PPO actor-critic | Reinforcement learning (policy gradient) |
-| Critic | Value network trained with GAE(λ) targets | Reinforcement learning (TD(λ)) |
-| Reward | Potential-based shaping (Ng, Harada & Russell, 1999) | MDPs: reward design that keeps the optimal policy |
-| Opponents | Scripted bots, frozen past agents, self-play snapshot pool | Game playing, self-play |
-| Generalization | Convolutional network as a function approximator; curriculum on board size | RL with function approximation |
-
-The original design plan, with each part marked as done, revised, dropped (and why) or a next step, is in
-[`rlbot/docs/RLAGENT_ARCH_PROPOSAL.md`](rlbot/docs/RLAGENT_ARCH_PROPOSAL.md).
+We model generals.io as a two-player, zero-sum stochastic game. Against a fixed opponent, this becomes a partially observable Markov decision process (POMDP). The agent learns with PPO, an actor-critic policy-gradient reinforcement-learning method. Its critic is a value network trained on GAE(λ) targets, a form of TD(λ). The win/loss reward is sparse, so we add potential-based shaping (Ng, Harada & Russell, 1999). This is MDP reward design that provably leaves the optimal policy unchanged. Opponents come in three kinds: scripted bots, frozen copies of our earlier agents, and a self-play pool of past snapshots, which ties the project to game playing and self-play. The policy and value function share one convolutional network, so this is RL with function approximation. A curriculum over growing board sizes helps the agent generalize from small maps to large ones. The original design plan, with each part marked as done, revised, dropped (and why) or a next step, is in rlbot/docs/RLAGENT_ARCH_PROPOSAL.md.
 
 ### 3.1 Observation: 14 input planes
 
-`rlbot/net.py:features` turns the agent's own observation into a (14, H, W) tensor. The same function runs in
-training, evaluation and live play.
+`rlbot/net.py:features` turns the agent's own observation into a (14, H, W) tensor. 
 
 | Group | Planes |
 |---|---|
@@ -252,7 +238,27 @@ suggest why:
 Because of this result, stage 3 trains mostly against hunter and keeps only 20% self-play, enough to see opponents
 that adapt but not enough to drift.
 
-### 4.4 Training curves (final stage)
+### 4.4 Training curves
+
+**Full curriculum.** These are the four runs that count, laid end to end on one axis of cumulative env steps (23M in
+total). Each stage starts from the weights the previous stage ended with. Black dots are evals against the previous
+stage's frozen agent.
+
+![Training curves across the curriculum](rlbot/docs/img/curriculum_curves.png)
+
+- **S0:** The agent learns the basics. Its score against expander rises from 0.06 to 0.88, games shorten from about
+  600 to 140 ticks as it learns to take the enemy general, and entropy falls from 4 to 1.5.
+- **S1:** Fog and a stronger opponent cost little. Training wins are back above 0.9 within about 1M steps, and the eval
+  ends at 0.95–0.97 against every bot.
+- **S2, S3:** On larger boards, the eval against the bots stays around 0.9–0.98. Each new stage edges out the previous
+  one (black dots, 0.55–0.62 in S2 and about 0.5 on mixed boards in S3). In S3 the training win rate sits lower
+  (0.8–0.9) because it mixes two kinds of games: about 0.92 against hunter and about 0.45 against the agent's own
+  snapshots. Entropy also rises again there
+  (Section 4.3).
+- The dips at the start of each stage come from the first iterations, which finish only a few games each. They are
+  not lost skill.
+
+**Final stage alone** (`s3_mix18`, per-iteration detail):
 
 ![s3_mix18 training curves](rlbot/docs/img/s3_mix18_curves.png)
 
@@ -261,7 +267,19 @@ Training-game wins against the mix stayed at 0.8–0.9. The eval against hunter 
 shows up mainly on the largest boards (18×18, Section 4.2). Entropy drifted upward in the self-play phase, the same
 effect as in Section 4.3 but milder.
 
-### 4.5 Still to evaluate
+### 4.5 Replays
+
+Games recorded on held-out boards before and after training. Red is our agent, blue its opponent; numbers are armies,
+gold outlines are generals, grey cells are cities, dark cells mountains. More replays (every 50 iterations of every
+stage) are on the project website (Training replays tab).
+
+| Untrained net (`s0_random` it 0) vs random, 8×8 | Final agent (`s3_mix18` it 159) vs hunter | Final agent vs its own snapshot |
+|---|---|---|
+| ![untrained](rlbot/docs/img/replay_s0_untrained.gif) | ![s3 vs hunter](rlbot/docs/img/replay_s3_vs_hunter.gif) | ![s3 vs self](rlbot/docs/img/replay_s3_vs_self.gif) |
+
+The untrained game is drawn at the 800-tick limit; the two final-agent games are wins in 324 and 404 ticks.
+
+### 4.6 Still to evaluate
 
 - **Another student's agent** (Devyn's): match pending.
 - **Human players**: `python -m rlbot.play_online runs/s3_mix18 LOBBY` puts the agent in a private lobby on the
@@ -378,6 +396,7 @@ directory or a `.eqx` checkpoint. On macOS, set `SDL_AUDIODRIVER=dummy` if the p
 | `rlbot/arena.py` | Batched round robin from both seats, Wilson CIs, JSON output |
 | `rlbot/plot.py` | Training curves |
 | `rlbot/replay.py`, `watch.py`, `play_local.py`, `play_online.py` | Replay files and viewer, local human play, the live bot server |
+| `rlbot/web/` | Website (play the agent in the browser, training replays, this report), GIF maker, Hugging Face deploy |
 | `rlbot/docs/` | Design document and full results |
 | `generals/` | Upstream simulator (unchanged) |
 

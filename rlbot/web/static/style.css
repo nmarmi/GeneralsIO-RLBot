@@ -1,0 +1,33 @@
+:root { --bg: #1b1d22; --panel: #25282f; --text: #e6e6e6; --muted: #9aa0a8; --red: #d9483b; --blue: #3c6fd8; --gold: #ecce70; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display: flex; align-items: center; gap: 2rem; padding: .7rem 1.5rem; background: var(--panel); border-bottom: 1px solid #333; flex-wrap: wrap; }
+header h1 { font-size: 1.15rem; margin: 0; }
+nav a { color: var(--muted); text-decoration: none; margin-right: 1.2rem; padding: .3rem 0; }
+nav a.active { color: var(--text); border-bottom: 2px solid var(--gold); }
+main { padding: 1rem 1.5rem; }
+.tab { display: none; }
+.tab.active { display: block; }
+.bar { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; margin-bottom: .6rem; }
+select, button { background: #33373f; color: var(--text); border: 1px solid #4a4f58; border-radius: 4px; padding: .3rem .5rem; font: inherit; }
+button { cursor: pointer; }
+button:hover:not(:disabled) { background: #3e434c; }
+button:disabled { opacity: .5; cursor: default; }
+#rslider { flex: 1; min-width: 160px; }
+.scores { font-variant-numeric: tabular-nums; margin-bottom: .5rem; min-height: 1.5em; }
+.scores b { display: inline-block; min-width: 5.5em; }
+.me { color: var(--red); font-weight: 600; }
+.bot { color: #6f97ee; font-weight: 600; }
+.boardwrap { position: relative; display: inline-block; max-width: 100%; overflow: auto; }
+canvas { display: block; image-rendering: pixelated; }
+.banner { position: absolute; left: 0; right: 0; top: 40%; text-align: center; background: rgba(0,0,0,.75); padding: 1rem; font-size: 1.6rem; font-weight: 700; }
+.hidden { display: none; }
+.help { color: var(--muted); max-width: 70ch; font-size: .9rem; }
+#readme { max-width: 900px; }
+#readme img { max-width: 100%; }
+#readme table { border-collapse: collapse; margin: 1rem 0; font-size: .9rem; display: block; overflow-x: auto; }
+#readme th, #readme td { border: 1px solid #3a3e46; padding: .3rem .6rem; }
+#readme code { background: #2c2f36; padding: .1rem .3rem; border-radius: 3px; }
+#readme pre { background: #2c2f36; padding: .8rem; overflow-x: auto; border-radius: 4px; }
+#readme pre code { padding: 0; }
+#readme a { color: #7fa6f5; }
