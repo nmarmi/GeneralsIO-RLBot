@@ -418,6 +418,15 @@ The game simulator, the GUI and the four scripted bots come from
 }
 ```
 
-Reward shaping: A. Y. Ng, D. Harada, S. Russell, *Policy invariance under reward transformations: theory and
-application to reward shaping*, ICML 1999. PPO: J. Schulman et al., *Proximal Policy Optimization Algorithms*, 2017.
-GAE: J. Schulman et al., *High-Dimensional Continuous Control Using Generalized Advantage Estimation*, 2016.
+References:
+
+GitHub. “Develop Your Agent for Generals.Io!” GitHub, https://github.com/strakam/generals-bots.
+
+Ng, Andrew Y., Daishi Harada, and Stuart J. Russell. "Policy Invariance Under Reward Transformations: Theory and Application to Reward    Shaping." Proceedings of the Sixteenth International Conference on Machine Learning, 1999.
+
+Schulman, John, et al. "Proximal Policy Optimization Algorithms." arXiv:1707.06347, 20 July 2017, https://arxiv.org/abs/1707.06347. arXiv.
+
+Schulman, John, et al. "High-Dimensional Continuous Control Using Generalized Advantage Estimation." arXiv:1506.02438, 2015, https://arxiv.org/abs/1506.02438. arXiv.
+
+Straka, Matej, et al. Superhuman AI for Generals.Io Using Self-Play Reinforcement Learning. 2606.23348v1, 22 June 2026, https://arxiv.org/abs/2606.23348v1. arXiv.
+
